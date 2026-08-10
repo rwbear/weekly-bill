@@ -18,6 +18,12 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .bill-dates{display:flex;align-items:center;gap:6px;margin-bottom:2px;}
 .bill-dates input[type=date]{font-family:var(--font);font-size:15px;font-weight:600;color:var(--text);border:none;border-bottom:1.5px solid var(--text);background:transparent;outline:none;padding:2px 0 3px;-webkit-appearance:none;appearance:none;width:116px;}
 .bill-dates .sep{font-size:14px;color:var(--muted);}
+.week-switch{display:flex;align-items:center;gap:8px;margin:6px 0 2px;}
+.week-nav{border:none;background:transparent;font-family:var(--font);font-size:12px;font-weight:600;letter-spacing:0.2px;color:var(--text);cursor:pointer;padding:4px 0;line-height:1;}
+.week-nav:active{opacity:.55;}
+.week-nav:disabled{opacity:.28;cursor:default;}
+.week-nav:disabled:active{opacity:.28;}
+.week-hint{font-size:11px;color:var(--muted);margin-left:auto;}
 .total-block{padding:14px 0 4px;}
 .total-line{display:flex;align-items:baseline;gap:6px;}
 .total-prefix{font-size:15px;font-weight:500;}
@@ -68,6 +74,11 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
       <input type="date" id="dateFrom">
       <span class="sep"> — </span>
       <input type="date" id="dateTo">
+    </div>
+    <div class="week-switch">
+      <button type="button" class="week-nav" id="weekPrev" aria-label="Прошлая неделя" ontouchstart="goPrevWeek()" onclick="goPrevWeek()">‹ прошлая</button>
+      <button type="button" class="week-nav" id="weekCurr" aria-label="Текущая неделя" ontouchstart="goCurrentWeek()" onclick="goCurrentWeek()">текущая ›</button>
+      <span class="week-hint" id="weekHint"></span>
     </div>
     <div class="total-block">
       <div class="total-line">
@@ -127,23 +138,92 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 </div>
 <script>
 var days=0,trainings=0,extras=[],subs=[],rates={},eid=0,sid=0;
+var activePeriod='',weekStore={};
 var CURR=['BYN','USD','EUR','CNY','RUB'];
 var SYM={BYN:'BYN',USD:'$',EUR:'€',CNY:'¥',RUB:'₽'};
 document.addEventListener('DOMContentLoaded',function(){
-  loadStorage();setWeek();fetchRates();
-  document.getElementById('trainVal').textContent=trainings;
-  document.getElementById('trainAmt').textContent='30×'+trainings;
+  loadStorage();
+  applyWeek(activePeriod||currentWeekPeriod(),true);
+  fetchRates();
   document.getElementById('dateFrom').addEventListener('change',onDateChange);
   document.getElementById('dateTo').addEventListener('change',onDateChange);
   renderExtras();renderSubs();recalc();
 });
-function setWeek(){
-  var t=new Date(),dow=t.getDay(),diff=dow===0?-6:1-dow;
-  var mon=new Date(t);mon.setDate(t.getDate()+diff);
-  var sun=new Date(mon);sun.setDate(mon.getDate()+6);
-  document.getElementById('dateFrom').value=isoDate(mon);
-  document.getElementById('dateTo').value=isoDate(sun);
+function mondayOf(d){
+  var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()),dow=x.getDay(),diff=dow===0?-6:1-dow;
+  x.setDate(x.getDate()+diff);return x;
+}
+function weekPeriodFromDate(d){
+  var mon=mondayOf(d),sun=new Date(mon);sun.setDate(mon.getDate()+6);
+  return isoDate(mon)+'|'+isoDate(sun);
+}
+function currentWeekPeriod(){return weekPeriodFromDate(new Date());}
+function prevWeekPeriod(){
+  var mon=mondayOf(new Date());mon.setDate(mon.getDate()-7);
+  return weekPeriodFromDate(mon);
+}
+function periodDates(period){
+  var p=String(period||'').split('|');
+  return{from:p[0]||'',to:p[1]||''};
+}
+function emptySnap(){return{extras:[],trainings:0};}
+function cloneExtras(list){
+  return(list||[]).map(function(e){return{id:e.id,amount:e.amount,currency:e.currency,desc:e.desc};});
+}
+function snapshotActive(){
+  if(!activePeriod)return;
+  weekStore[activePeriod]={extras:cloneExtras(extras),trainings:trainings};
+}
+function pruneWeeks(){
+  var cur=currentWeekPeriod(),prev=prevWeekPeriod(),keep={};
+  if(weekStore[cur])keep[cur]=weekStore[cur];
+  if(weekStore[prev])keep[prev]=weekStore[prev];
+  weekStore=keep;
+  if(activePeriod!==cur&&activePeriod!==prev)activePeriod=cur;
+}
+function ensureWeek(period){
+  if(!weekStore[period])weekStore[period]=emptySnap();
+}
+function setPeriodDates(period){
+  var d=periodDates(period);
+  document.getElementById('dateFrom').value=d.from;
+  document.getElementById('dateTo').value=d.to;
   countDays();
+}
+function syncEid(){eid=extras.reduce(function(m,e){return Math.max(m,e.id+1);},0);}
+function applyWeek(period,skipSave){
+  ensureWeek(period);
+  activePeriod=period;
+  var snap=weekStore[period]||emptySnap();
+  extras=cloneExtras(snap.extras);
+  trainings=parseInt(snap.trainings)||0;
+  syncEid();
+  setPeriodDates(period);
+  document.getElementById('trainVal').textContent=trainings;
+  document.getElementById('trainAmt').textContent='30×'+trainings;
+  updateWeekNav();
+  renderExtras();renderSubs();
+  if(!skipSave)recalc();
+}
+function updateWeekNav(){
+  var cur=currentWeekPeriod(),prev=prevWeekPeriod();
+  var onCur=activePeriod===cur,onPrev=activePeriod===prev;
+  document.getElementById('weekPrev').disabled=onPrev;
+  document.getElementById('weekCurr').disabled=onCur;
+  document.getElementById('weekHint').textContent=onPrev?'прошлая неделя':'';
+}
+var _weekLock=false;
+function goPrevWeek(){
+  if(_weekLock||activePeriod===prevWeekPeriod())return;
+  _weekLock=true;setTimeout(function(){_weekLock=false;},300);
+  snapshotActive();
+  applyWeek(prevWeekPeriod());
+}
+function goCurrentWeek(){
+  if(_weekLock||activePeriod===currentWeekPeriod())return;
+  _weekLock=true;setTimeout(function(){_weekLock=false;},300);
+  snapshotActive();
+  applyWeek(currentWeekPeriod());
 }
 function onDateChange(){countDays();renderSubs();recalc();}
 function countDays(){
@@ -267,29 +347,54 @@ function copyBill(){
 function fallbackCopy(t){var x=document.createElement('textarea');x.value=t;x.style.cssText='position:fixed;opacity:0;top:0;left:0';document.body.appendChild(x);x.focus();x.select();document.execCommand('copy');document.body.removeChild(x);}
 function saveStorage(){
   try{
-    var f=document.getElementById('dateFrom'),t=document.getElementById('dateTo');
-    if(f&&t&&f.value&&t.value)localStorage.setItem('b_period',f.value+'|'+t.value);
-    localStorage.setItem('b_ex',JSON.stringify(extras));
-    localStorage.setItem('b_tr',String(trainings));
+    snapshotActive();
+    pruneWeeks();
+    ensureWeek(currentWeekPeriod());
+    localStorage.setItem('b_weeks',JSON.stringify({active:activePeriod,weeks:weekStore}));
     localStorage.setItem('b_sb',JSON.stringify(subs));
+    localStorage.removeItem('b_period');
+    localStorage.removeItem('b_ex');
+    localStorage.removeItem('b_tr');
+    updateWeekNav();
   }catch(e){}
 }
 function loadStorage(){
   try{
-    var now=new Date(),dow=now.getDay(),diff=dow===0?-6:1-dow;
-    var mon=new Date(now);mon.setDate(now.getDate()+diff);
-    var sun=new Date(mon);sun.setDate(mon.getDate()+6);
-    var curPeriod=isoDate(mon)+'|'+isoDate(sun);
-    var storedPeriod=localStorage.getItem('b_period')||'';
-    var sameWeek=storedPeriod===curPeriod;
-    var ex=localStorage.getItem('b_ex');
-    if(ex&&sameWeek){extras=JSON.parse(ex);eid=extras.reduce(function(m,e){return Math.max(m,e.id+1);},0);}
-    else if(storedPeriod&&!sameWeek){localStorage.removeItem('b_ex');localStorage.removeItem('b_tr');extras=[];eid=0;trainings=0;}
-    var tr=localStorage.getItem('b_tr');
-    if(tr!==null&&sameWeek){trainings=parseInt(tr)||0;}
+    var cur=currentWeekPeriod(),prev=prevWeekPeriod();
+    var raw=localStorage.getItem('b_weeks');
+    if(raw){
+      var data=JSON.parse(raw)||{};
+      weekStore=data.weeks&&typeof data.weeks==='object'?data.weeks:{};
+      activePeriod=data.active||cur;
+    }else{
+      weekStore={};
+      var oldPeriod=localStorage.getItem('b_period')||'';
+      var oldEx=localStorage.getItem('b_ex');
+      var oldTr=localStorage.getItem('b_tr');
+      var migrated=emptySnap();
+      if(oldEx){try{migrated.extras=JSON.parse(oldEx)||[];}catch(e){migrated.extras=[];}}
+      if(oldTr!==null)migrated.trainings=parseInt(oldTr)||0;
+      if(oldPeriod===cur||oldPeriod===prev){
+        weekStore[oldPeriod]=migrated;
+        activePeriod=oldPeriod;
+      }else if(oldPeriod){
+        // older than previous — drop week-scoped data
+        activePeriod=cur;
+      }else{
+        weekStore[cur]=migrated;
+        activePeriod=cur;
+      }
+    }
+    ensureWeek(cur);
+    pruneWeeks();
+    // Always open on the current calendar week; previous remains reachable via ‹
+    activePeriod=cur;
+    ensureWeek(activePeriod);
     var sb=localStorage.getItem('b_sb');
     if(sb){subs=JSON.parse(sb);sid=subs.reduce(function(m,s){return Math.max(m,s.id+1);},0);}
-  }catch(e){}
+  }catch(e){
+    weekStore={};activePeriod=currentWeekPeriod();ensureWeek(activePeriod);
+  }
 }
 function isoDate(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
 function pad(n){return String(n).padStart(2,'0');}
