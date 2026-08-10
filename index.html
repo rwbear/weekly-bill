@@ -16,14 +16,17 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .bill-header{padding:28px 24px 0;}
 .bill-label{font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:10px;}
 .bill-dates{display:flex;align-items:center;gap:6px;margin-bottom:2px;}
-.bill-dates input[type=date]{font-family:var(--font);font-size:15px;font-weight:600;color:var(--text);border:none;border-bottom:1.5px solid var(--text);background:transparent;outline:none;padding:2px 0 3px;-webkit-appearance:none;appearance:none;width:116px;}
-.bill-dates .sep{font-size:14px;color:var(--muted);}
-.week-switch{display:flex;align-items:center;gap:8px;margin:6px 0 2px;}
-.week-nav{border:none;background:transparent;font-family:var(--font);font-size:12px;font-weight:600;letter-spacing:0.2px;color:var(--text);cursor:pointer;padding:4px 0;line-height:1;}
-.week-nav:active{opacity:.55;}
+.bill-dates input[type=date]{font-family:var(--font);font-size:14px;font-weight:600;color:var(--text);border:none;border-bottom:1.5px solid var(--text);background:transparent;outline:none;padding:2px 0 3px;-webkit-appearance:none;appearance:none;width:108px;min-width:0;}
+.bill-dates .sep{font-size:14px;color:var(--muted);flex-shrink:0;}
+.week-nav{width:28px;height:28px;border:1px solid #ddd;background:var(--bg);font-size:18px;font-weight:300;color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:50%;flex-shrink:0;padding:0;line-height:1;}
+.week-nav:active{background:#f0f0f0;}
 .week-nav:disabled{opacity:.28;cursor:default;}
-.week-nav:disabled:active{opacity:.28;}
-.week-hint{font-size:11px;color:var(--muted);margin-left:auto;}
+.week-nav:disabled:active{background:var(--bg);}
+.week-dates{display:flex;align-items:center;gap:4px;min-width:0;flex:1;justify-content:center;}
+.week-hint{font-size:11px;color:var(--muted);min-height:14px;margin:4px 0 0;}
+@media (max-width:360px){
+  .bill-dates input[type=date]{width:92px;font-size:13px;}
+}
 .total-block{padding:14px 0 4px;}
 .total-line{display:flex;align-items:baseline;gap:6px;}
 .total-prefix{font-size:15px;font-weight:500;}
@@ -71,15 +74,15 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
   <div class="bill-header">
     <div class="bill-label">Квитанция по оплате</div>
     <div class="bill-dates">
-      <input type="date" id="dateFrom">
-      <span class="sep"> — </span>
-      <input type="date" id="dateTo">
+      <button type="button" class="week-nav" id="weekPrev" aria-label="Прошлая неделя" title="Прошлая неделя" ontouchstart="goPrevWeek()" onclick="goPrevWeek()">‹</button>
+      <div class="week-dates">
+        <input type="date" id="dateFrom">
+        <span class="sep"> — </span>
+        <input type="date" id="dateTo">
+      </div>
+      <button type="button" class="week-nav" id="weekCurr" aria-label="Текущая неделя" title="Текущая неделя" ontouchstart="goCurrentWeek()" onclick="goCurrentWeek()">›</button>
     </div>
-    <div class="week-switch">
-      <button type="button" class="week-nav" id="weekPrev" aria-label="Прошлая неделя" ontouchstart="goPrevWeek()" onclick="goPrevWeek()">‹ прошлая</button>
-      <button type="button" class="week-nav" id="weekCurr" aria-label="Текущая неделя" ontouchstart="goCurrentWeek()" onclick="goCurrentWeek()">текущая ›</button>
-      <span class="week-hint" id="weekHint"></span>
-    </div>
+    <div class="week-hint" id="weekHint"></div>
     <div class="total-block">
       <div class="total-line">
         <span class="total-prefix">Сумма: |</span>
