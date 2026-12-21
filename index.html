@@ -111,18 +111,6 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
         <button class="step-btn" ontouchstart="stepDays(1)" onclick="stepDays(1)">+</button>
       </div>
     </div>
-    <div class="bill-line">
-      <span class="line-bullet">•</span>
-      <span class="line-amt-static" id="trainAmt">30×0</span>
-      <span class="line-dash">-</span>
-      <span class="line-label">тренировки</span>
-      <div class="line-stepper">
-        <button class="step-btn" ontouchstart="stepTrainings(-1)" onclick="stepTrainings(-1)">−</button>
-        <span class="step-val" id="trainVal">0</span>
-        <button class="step-btn" ontouchstart="stepTrainings(1)" onclick="stepTrainings(1)">+</button>
-      </div>
-      <button class="line-del" id="trainDel" onclick="resetTrainings()" title="Удалить тренировки">×</button>
-    </div>
   </div>
   <div class="divider"></div>
   <div class="lines">
@@ -147,7 +135,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
   <button class="copy-btn" id="copyBtn" onclick="copyBill()">Скопировать и отправить</button>
 </div>
 <script>
-var days=0,trainings=0,extras=[],subs=[],rates={},eid=0,sid=0;
+var days=0,extras=[],subs=[],rates={},eid=0,sid=0;
 var dailyRate=30;
 var activePeriod='',weekStore={};
 var CURR=['BYN','USD','EUR','CNY','RUB'];
@@ -187,13 +175,13 @@ function periodDates(period){
   var p=String(period||'').split('|');
   return{from:p[0]||'',to:p[1]||''};
 }
-function emptySnap(){return{extras:[],trainings:0};}
+function emptySnap(){return{extras:[]};}
 function cloneExtras(list){
   return(list||[]).map(function(e){return{id:e.id,amount:e.amount,currency:e.currency,desc:e.desc};});
 }
 function snapshotActive(){
   if(!activePeriod)return;
-  weekStore[activePeriod]={extras:cloneExtras(extras),trainings:trainings};
+  weekStore[activePeriod]={extras:cloneExtras(extras)};
 }
 function pruneWeeks(){
   var cur=currentWeekPeriod(),prev=prevWeekPeriod(),keep={};
@@ -217,11 +205,8 @@ function applyWeek(period,skipSave){
   activePeriod=period;
   var snap=weekStore[period]||emptySnap();
   extras=cloneExtras(snap.extras);
-  trainings=parseInt(snap.trainings)||0;
   syncEid();
   setPeriodDates(period);
-  document.getElementById('trainVal').textContent=trainings;
-  document.getElementById('trainAmt').textContent='30×'+trainings;
   updateWeekNav();
   renderExtras();renderSubs();
   if(!skipSave)recalc();
@@ -257,14 +242,6 @@ function countDays(){
 }
 var _lock=false;
 function stepDays(d){if(_lock)return;_lock=true;setTimeout(function(){_lock=false;},300);days=Math.max(0,days+d);document.getElementById('daysVal').textContent=days;document.getElementById('pocketDays').textContent=days;recalc();}
-function stepTrainings(d){if(_lock)return;_lock=true;setTimeout(function(){_lock=false;},300);trainings=Math.max(0,trainings+d);document.getElementById('trainVal').textContent=trainings;document.getElementById('trainAmt').textContent='30×'+trainings;recalc();}
-function resetTrainings(){
-  if(_lock)return;_lock=true;setTimeout(function(){_lock=false;},300);
-  trainings=0;
-  document.getElementById('trainVal').textContent=0;
-  document.getElementById('trainAmt').textContent='30×0';
-  saveStorage();recalc();
-}
 function addExtra(){var id=eid++;extras.push({id:id,amount:'',currency:'BYN',desc:''});renderExtras();setTimeout(function(){var i=document.querySelector('[data-eid="'+id+'"] .e-amt');if(i)i.focus();},50);}
 function removeExtra(id){extras=extras.filter(function(e){return e.id!==id;});saveStorage();recalc();renderExtras();}
 function renderExtras(){
@@ -318,7 +295,6 @@ function origStr(a,c){var s=SYM[c];return(c==='USD'||c==='EUR'||c==='CNY')?s+a:a
 function recalc(){
   var total=0,parts=[];
   if(days>0){total+=dailyRate*days;parts.push(dailyRate+'*'+days);}
-  if(trainings>0){total+=30*trainings;parts.push('30*'+trainings);}
   extras.forEach(function(e){var a=parseFloat(e.amount);if(!a||a<=0)return;var b=e.currency==='BYN'?a:Math.round(toBYN(a,e.currency)*10)/10;if(b>0){total+=b;parts.push(String(b));}});
   subs.forEach(function(s){if(!isSubDue(s))return;var a=parseFloat(s.amount);if(!a||a<=0)return;var b=s.currency==='BYN'?a:Math.round(toBYN(a,s.currency)*10)/10;if(b>0){total+=b;parts.push(String(b));}});
   var tI=Math.ceil(Math.round(total*10)/10);
@@ -331,7 +307,6 @@ function generateBill(){
   if(!f||!t)return'';
   var dF=ruDate(f),dT=ruDate(t),total=0,parts=[],bullets=[];
   if(days>0){total+=dailyRate*days;parts.push(dailyRate+'*'+days);bullets.push('• **'+dailyRate+'*'+days+'** - прожиточный минимум на неделю');}
-  if(trainings>0){total+=30*trainings;parts.push('30*'+trainings);bullets.push('• **30*'+trainings+'** - тренировки');}
   extras.forEach(function(e){
     var a=parseFloat(e.amount);if(!a||!e.desc.trim())return;
     if(e.currency==='BYN'){total+=a;parts.push(String(a));bullets.push('• **'+a+'** - '+e.desc);}
@@ -399,10 +374,8 @@ function loadStorage(){
       weekStore={};
       var oldPeriod=localStorage.getItem('b_period')||'';
       var oldEx=localStorage.getItem('b_ex');
-      var oldTr=localStorage.getItem('b_tr');
       var migrated=emptySnap();
       if(oldEx){try{migrated.extras=JSON.parse(oldEx)||[];}catch(e){migrated.extras=[];}}
-      if(oldTr!==null)migrated.trainings=parseInt(oldTr)||0;
       if(oldPeriod===cur||oldPeriod===prev){
         weekStore[oldPeriod]=migrated;
         activePeriod=oldPeriod;
