@@ -39,7 +39,9 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .bill-line{display:flex;align-items:center;min-height:48px;border-bottom:1px solid var(--border);gap:8px;}
 .bill-line:last-child{border-bottom:none;}
 .line-bullet{font-size:15px;flex-shrink:0;color:var(--muted);width:12px;}
-.line-amt-static{font-size:15px;font-weight:700;flex-shrink:0;min-width:48px;}
+.line-amt-static{font-size:15px;font-weight:700;flex-shrink:0;min-width:48px;display:flex;align-items:baseline;gap:1px;}
+.rate-edit{font-size:15px;font-weight:700;width:26px;border:none;border-bottom:1.5px solid transparent;background:transparent;color:var(--text);outline:none;padding:0 0 1px;text-align:right;flex-shrink:0;}
+.rate-edit:focus{border-bottom-color:var(--text);}
 .line-amount{font-size:15px;font-weight:700;width:66px;border:none;border-bottom:1.5px solid transparent;background:transparent;color:var(--text);outline:none;padding:2px 0;text-align:left;flex-shrink:0;}
 .line-amount:focus{border-bottom-color:var(--text);}
 .line-cur-sel{font-size:12px;color:var(--muted);border:none;background:transparent;outline:none;-webkit-appearance:none;appearance:none;padding:0;cursor:pointer;width:34px;flex-shrink:0;}
@@ -96,7 +98,11 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
   <div class="lines">
     <div class="bill-line">
       <span class="line-bullet">•</span>
-      <span class="line-amt-static" id="pocketAmt">25×0</span>
+      <span class="line-amt-static">
+        <input type="number" inputmode="decimal" id="rateInput" class="rate-edit" value="30" title="Нажмите, чтобы изменить ставку в день">
+        <span>×</span>
+        <span id="pocketDays">0</span>
+      </span>
       <span class="line-dash">-</span>
       <span class="line-label">прожиточный минимум на неделю</span>
       <div class="line-stepper">
@@ -115,6 +121,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
         <span class="step-val" id="trainVal">0</span>
         <button class="step-btn" ontouchstart="stepTrainings(1)" onclick="stepTrainings(1)">+</button>
       </div>
+      <button class="line-del" id="trainDel" onclick="resetTrainings()" title="Удалить тренировки">×</button>
     </div>
   </div>
   <div class="divider"></div>
@@ -141,17 +148,28 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 </div>
 <script>
 var days=0,trainings=0,extras=[],subs=[],rates={},eid=0,sid=0;
+var dailyRate=30;
 var activePeriod='',weekStore={};
 var CURR=['BYN','USD','EUR','CNY','RUB'];
 var SYM={BYN:'BYN',USD:'$',EUR:'€',CNY:'¥',RUB:'₽'};
 document.addEventListener('DOMContentLoaded',function(){
   loadStorage();
+  document.getElementById('rateInput').value=dailyRate;
   applyWeek(activePeriod||currentWeekPeriod(),true);
   fetchRates();
   document.getElementById('dateFrom').addEventListener('change',onDateChange);
   document.getElementById('dateTo').addEventListener('change',onDateChange);
+  document.getElementById('rateInput').addEventListener('change',onRateChange);
+  document.getElementById('rateInput').addEventListener('blur',onRateChange);
   renderExtras();renderSubs();recalc();
 });
+function onRateChange(){
+  var v=parseFloat(this.value);
+  if(!v||v<=0)v=dailyRate;
+  dailyRate=v;
+  this.value=dailyRate;
+  saveStorage();recalc();
+}
 function mondayOf(d){
   var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()),dow=x.getDay(),diff=dow===0?-6:1-dow;
   x.setDate(x.getDate()+diff);return x;
@@ -234,12 +252,19 @@ function countDays(){
   if(!f||!t)return;
   days=Math.max(0,Math.round((new Date(t)-new Date(f))/86400000)+1);
   document.getElementById('daysVal').textContent=days;
-  document.getElementById('pocketAmt').textContent='25×'+days;
+  document.getElementById('pocketDays').textContent=days;
   recalc();
 }
 var _lock=false;
-function stepDays(d){if(_lock)return;_lock=true;setTimeout(function(){_lock=false;},300);days=Math.max(0,days+d);document.getElementById('daysVal').textContent=days;document.getElementById('pocketAmt').textContent='25×'+days;recalc();}
+function stepDays(d){if(_lock)return;_lock=true;setTimeout(function(){_lock=false;},300);days=Math.max(0,days+d);document.getElementById('daysVal').textContent=days;document.getElementById('pocketDays').textContent=days;recalc();}
 function stepTrainings(d){if(_lock)return;_lock=true;setTimeout(function(){_lock=false;},300);trainings=Math.max(0,trainings+d);document.getElementById('trainVal').textContent=trainings;document.getElementById('trainAmt').textContent='30×'+trainings;recalc();}
+function resetTrainings(){
+  if(_lock)return;_lock=true;setTimeout(function(){_lock=false;},300);
+  trainings=0;
+  document.getElementById('trainVal').textContent=0;
+  document.getElementById('trainAmt').textContent='30×0';
+  saveStorage();recalc();
+}
 function addExtra(){var id=eid++;extras.push({id:id,amount:'',currency:'BYN',desc:''});renderExtras();setTimeout(function(){var i=document.querySelector('[data-eid="'+id+'"] .e-amt');if(i)i.focus();},50);}
 function removeExtra(id){extras=extras.filter(function(e){return e.id!==id;});saveStorage();recalc();renderExtras();}
 function renderExtras(){
@@ -292,7 +317,7 @@ function toBYN(a,c){if(c==='BYN')return parseFloat(a)||0;return rates[c]?(parseF
 function origStr(a,c){var s=SYM[c];return(c==='USD'||c==='EUR'||c==='CNY')?s+a:a+s;}
 function recalc(){
   var total=0,parts=[];
-  if(days>0){total+=25*days;parts.push('25*'+days);}
+  if(days>0){total+=dailyRate*days;parts.push(dailyRate+'*'+days);}
   if(trainings>0){total+=30*trainings;parts.push('30*'+trainings);}
   extras.forEach(function(e){var a=parseFloat(e.amount);if(!a||a<=0)return;var b=e.currency==='BYN'?a:Math.round(toBYN(a,e.currency)*10)/10;if(b>0){total+=b;parts.push(String(b));}});
   subs.forEach(function(s){if(!isSubDue(s))return;var a=parseFloat(s.amount);if(!a||a<=0)return;var b=s.currency==='BYN'?a:Math.round(toBYN(a,s.currency)*10)/10;if(b>0){total+=b;parts.push(String(b));}});
@@ -305,7 +330,7 @@ function generateBill(){
   var f=document.getElementById('dateFrom').value,t=document.getElementById('dateTo').value;
   if(!f||!t)return'';
   var dF=ruDate(f),dT=ruDate(t),total=0,parts=[],bullets=[];
-  if(days>0){total+=25*days;parts.push('25*'+days);bullets.push('• **25*'+days+'** - прожиточный минимум на неделю');}
+  if(days>0){total+=dailyRate*days;parts.push(dailyRate+'*'+days);bullets.push('• **'+dailyRate+'*'+days+'** - прожиточный минимум на неделю');}
   if(trainings>0){total+=30*trainings;parts.push('30*'+trainings);bullets.push('• **30*'+trainings+'** - тренировки');}
   extras.forEach(function(e){
     var a=parseFloat(e.amount);if(!a||!e.desc.trim())return;
@@ -355,6 +380,7 @@ function saveStorage(){
     ensureWeek(currentWeekPeriod());
     localStorage.setItem('b_weeks',JSON.stringify({active:activePeriod,weeks:weekStore}));
     localStorage.setItem('b_sb',JSON.stringify(subs));
+    localStorage.setItem('b_rate',String(dailyRate));
     localStorage.removeItem('b_period');
     localStorage.removeItem('b_ex');
     localStorage.removeItem('b_tr');
@@ -395,8 +421,10 @@ function loadStorage(){
     ensureWeek(activePeriod);
     var sb=localStorage.getItem('b_sb');
     if(sb){subs=JSON.parse(sb);sid=subs.reduce(function(m,s){return Math.max(m,s.id+1);},0);}
+    var storedRate=localStorage.getItem('b_rate');
+    dailyRate=storedRate!==null?(parseFloat(storedRate)||30):30;
   }catch(e){
-    weekStore={};activePeriod=currentWeekPeriod();ensureWeek(activePeriod);
+    weekStore={};activePeriod=currentWeekPeriod();ensureWeek(activePeriod);dailyRate=30;
   }
 }
 function isoDate(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
