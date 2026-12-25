@@ -166,7 +166,7 @@ document.addEventListener('DOMContentLoaded',function(){
   document.getElementById('rateInput').addEventListener('change',onRateChange);
   document.getElementById('rateInput').addEventListener('blur',onRateChange);
   document.getElementById('creditsInput').addEventListener('input',function(){creditsUsd=roundUsd(this.value);recalc();});
-  bindHold(document.getElementById('subsTag'),addSub,focusNewSub);
+  bindHold(document.getElementById('subsTag'),addSub);
   renderExtras();renderSubs();recalc();
 });
 function onRateChange(){
@@ -278,15 +278,12 @@ function renderExtras(){
   });
   el.querySelectorAll('[data-del]').forEach(function(b){b.addEventListener('click',function(){removeExtra(parseInt(this.dataset.del));});});
 }
-var newSubId=null;
-function addSub(){newSubId=sid++;subs.push({id:newSubId,name:'',amount:'',currency:'BYN',day:''});renderSubs();}
-function focusNewSub(){var i=document.querySelector('[data-sid="'+newSubId+'"] .s-name');if(i)i.focus();}
-// Runs onHold after a 0.5 s press and onRelease when the finger lifts:
-// iOS opens the keyboard only if focus() is called inside a touch event.
-function bindHold(el,onHold,onRelease){
+function addSub(){subs.push({id:sid++,name:'',amount:'',currency:'BYN',day:''});renderSubs();saveStorage();}
+// Runs onHold after a 0.5 s press.
+function bindHold(el,onHold){
   var timer=null,held=false,x=0,y=0;
   function stop(){clearTimeout(timer);timer=null;el.classList.remove('holding');}
-  function release(){stop();if(held){held=false;onRelease();return true;}return false;}
+  function release(){stop();if(held){held=false;return true;}return false;}
   el.addEventListener('pointerdown',function(e){
     if(!e.isPrimary||e.button)return;
     stop();held=false;x=e.clientX;y=e.clientY;
@@ -299,7 +296,7 @@ function bindHold(el,onHold,onRelease){
   el.addEventListener('pointerup',function(e){if(e.pointerType==='mouse')release();else stop();});
   el.addEventListener('touchend',function(e){if(release())e.preventDefault();});
   el.addEventListener('contextmenu',function(e){e.preventDefault();});
-  el.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();onHold();onRelease();}});
+  el.addEventListener('keydown',function(e){if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();onHold();}});
 }
 function removeSub(id){subs=subs.filter(function(s){return s.id!==id;});saveStorage();recalc();renderSubs();}
 function isSubDue(s){
