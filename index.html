@@ -65,6 +65,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .due-dot{width:7px;height:7px;border-radius:50%;background:#111;flex-shrink:0;}
 .notdue-dot{width:7px;height:7px;border-radius:50%;background:#ddd;flex-shrink:0;}
 .sub-day-input{width:28px;font-size:12px;border:none;border-bottom:1px solid #ccc;background:transparent;outline:none;text-align:center;color:var(--muted);padding:1px 0;}
+.credit-sum{font-size:13px;color:var(--muted);flex-shrink:0;}
 .copy-wrap{position:fixed;bottom:0;left:0;right:0;padding:12px 24px 28px;background:var(--bg);border-top:1px solid var(--border);}
 .copy-btn{display:block;width:100%;max-width:480px;margin:0 auto;padding:15px;background:#111;color:#fff;border:none;font-family:var(--font);font-size:15px;font-weight:700;letter-spacing:0.3px;cursor:pointer;border-radius:4px;transition:opacity .15s;}
 .copy-btn:active{opacity:.7;}
@@ -130,6 +131,17 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
       <span class="add-label">Добавить подписку</span>
     </div>
   </div>
+  <div class="divider"></div>
+  <div class="lines">
+    <span class="section-tag">Кредиты</span>
+    <div class="bill-line">
+      <span class="line-bullet">•</span>
+      <input class="line-amount" type="number" inputmode="numeric" min="0" step="1" placeholder="0" id="creditsInput" aria-label="Количество кредитов Perplexity">
+      <span class="line-dash">-</span>
+      <span class="line-label">кредиты Perplexity</span>
+      <span class="credit-sum" id="creditsSum"></span>
+    </div>
+  </div>
 </div>
 <div class="copy-wrap">
   <button class="copy-btn" id="copyBtn" onclick="copyBill()">Скопировать и отправить</button>
@@ -137,6 +149,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 <script>
 var days=0,extras=[],subs=[],rates={},eid=0,sid=0;
 var dailyRate=30;
+var credits=0,CREDITS_PER_USD=100;
 var activePeriod='',weekStore={};
 var CURR=['BYN','USD','EUR','CNY','RUB'];
 var SYM={BYN:'BYN',USD:'$',EUR:'€',CNY:'¥',RUB:'₽'};
@@ -149,6 +162,7 @@ document.addEventListener('DOMContentLoaded',function(){
   document.getElementById('dateTo').addEventListener('change',onDateChange);
   document.getElementById('rateInput').addEventListener('change',onRateChange);
   document.getElementById('rateInput').addEventListener('blur',onRateChange);
+  document.getElementById('creditsInput').addEventListener('input',function(){credits=Math.max(0,parseInt(this.value,10)||0);recalc();});
   renderExtras();renderSubs();recalc();
 });
 function onRateChange(){
@@ -175,13 +189,13 @@ function periodDates(period){
   var p=String(period||'').split('|');
   return{from:p[0]||'',to:p[1]||''};
 }
-function emptySnap(){return{extras:[]};}
+function emptySnap(){return{extras:[],credits:0};}
 function cloneExtras(list){
   return(list||[]).map(function(e){return{id:e.id,amount:e.amount,currency:e.currency,desc:e.desc};});
 }
 function snapshotActive(){
   if(!activePeriod)return;
-  weekStore[activePeriod]={extras:cloneExtras(extras)};
+  weekStore[activePeriod]={extras:cloneExtras(extras),credits:credits};
 }
 function pruneWeeks(){
   var cur=currentWeekPeriod(),prev=prevWeekPeriod(),keep={};
@@ -205,6 +219,8 @@ function applyWeek(period,skipSave){
   activePeriod=period;
   var snap=weekStore[period]||emptySnap();
   extras=cloneExtras(snap.extras);
+  credits=snap.credits||0;
+  document.getElementById('creditsInput').value=credits||'';
   syncEid();
   setPeriodDates(period);
   updateWeekNav();
@@ -292,11 +308,24 @@ async function fetchRates(){
 }
 function toBYN(a,c){if(c==='BYN')return parseFloat(a)||0;return rates[c]?(parseFloat(a)||0)*rates[c]:0;}
 function origStr(a,c){var s=SYM[c];return(c==='USD'||c==='EUR'||c==='CNY')?s+a:a+s;}
+// Credits are sold at 100 per $1 and billed in BYN at the current rate.
+function creditsCost(){
+  var usd=Math.round(credits/CREDITS_PER_USD*100)/100;
+  return{usd:usd,byn:Math.round(toBYN(usd,'USD')*10)/10};
+}
+function creditsWord(n){
+  var a=n%10,b=n%100;
+  if(a===1&&b!==11)return'кредит';
+  return a>=2&&a<=4&&(b<12||b>14)?'кредита':'кредитов';
+}
 function recalc(){
   var total=0,parts=[];
   if(days>0){total+=dailyRate*days;parts.push(dailyRate+'*'+days);}
   extras.forEach(function(e){var a=parseFloat(e.amount);if(!a||a<=0)return;var b=e.currency==='BYN'?a:Math.round(toBYN(a,e.currency)*10)/10;if(b>0){total+=b;parts.push(String(b));}});
   subs.forEach(function(s){if(!isSubDue(s))return;var a=parseFloat(s.amount);if(!a||a<=0)return;var b=s.currency==='BYN'?a:Math.round(toBYN(a,s.currency)*10)/10;if(b>0){total+=b;parts.push(String(b));}});
+  var cr=creditsCost();
+  if(cr.byn>0){total+=cr.byn;parts.push(String(cr.byn));}
+  document.getElementById('creditsSum').textContent=credits?(rates.USD?cr.byn+' ':'нет курса ')+'($'+cr.usd+')':'';
   var tI=Math.ceil(Math.round(total*10)/10);
   document.getElementById('totalDisplay').textContent=tI;
   document.getElementById('formulaHint').textContent=parts.length?parts.join('+')+' = '+tI:'';
@@ -319,6 +348,8 @@ function generateBill(){
     if(s.currency==='BYN'){total+=a;parts.push(String(a));bullets.push('• **'+a+'** - '+s.name+' '+dayLabel);}
     else{var b=Math.round(toBYN(a,s.currency)*10)/10;if(!b)return;total+=b;parts.push(String(b));bullets.push('• **'+b+'** ('+origStr(a,s.currency)+') - '+s.name+' '+dayLabel);}
   });
+  var cr=creditsCost();
+  if(cr.byn>0){total+=cr.byn;parts.push(String(cr.byn));bullets.push('• **'+cr.byn+'** ($'+cr.usd+') - '+credits+' '+creditsWord(credits)+' Perplexity');}
   var tI=Math.ceil(Math.round(total*10)/10),tF=Number.isInteger(total)?total:Math.round(total*10)/10;
   var sep='——————————————';
   return[
@@ -359,6 +390,7 @@ function saveStorage(){
     localStorage.removeItem('b_period');
     localStorage.removeItem('b_ex');
     localStorage.removeItem('b_tr');
+    localStorage.removeItem('b_credits');
     updateWeekNav();
   }catch(e){}
 }
